@@ -70,29 +70,37 @@
         <span class="admin-link" onclick="openAdminModal()">⚙️管理者モード</span>
     </h1>
     
+    <!-- 📋 画面1：案内 ＆ 個人情報入力 -->
     <div id="startScreen">
         <div class="info-section">
             <p><strong>【受験者への案内】</strong></p>
-            <p>１．本テストは、JBRのビジネスを円滑に進めていただく上で、大変重要なルールや知識を網羅しております。恐れ入りますが、あらかじめ各種マニュアルをご一読いただいた上で、ご受験をお願いいたします。</p>
+            <p>１．本テストは、JBRのビジネスを円滑に進めていただく上で、大変重要なルールや知識を網羅しております。あらかじめ各種マニュアルをご一読いただいた上で、ご受験をお願いいたします。</p>
             <p>２．本テストで10点（満点）を獲得いただくことが、皆様とJBRが信頼できるビジネスパートナーとして歩みを共にするための基準となっております。皆様のご理解とご協力を心よりお願い申し上げます。<br>
-            なお、10点（満点）を獲得いただくまで、何度でも受験が可能です。</p>
+            なお、10点（満点）を獲得いただくまで、何度でも受験が可能です。（※ただし最大3回まで）</p>
             <p>※問題数は全10問から構成され、<u>所要時間は概ね5分程度</u>の内容となっております。</p>
             <p>（※ご注意）<br>
             本テストは、再受験のたびに問題や選択肢がランダムに入れ替わります。</p>
         </div>
 
         <div class="input-group">
-            <p>個人情報についてお伺いいたします。<br>あなたの会社名ならびにお名前をご記入ください<br>なお、JBRに新規で会社を登録する場合には作業される方全員の受講をお願いいたします。</p>
+            <p>個人情報についてお伺いいたします。<br>あなたに割り当てられたスタッフID、会社名ならびにお名前をご記入ください。</p>
             
             <div style="margin-top: 15px;">
                 <label for="companyName">会社名<span class="required-tag">*</span></label>
-                <input type="text" id="companyName" placeholder="回答を入力" required>
+                <input type="text" id="companyName" placeholder="会社名を入力" required>
+            </div>
+
+            <!-- 🔑 スタッフID（受験者コード）入力欄 -->
+            <div style="margin-top: 15px;">
+                <label for="staffId">スタッフID（受験者コード）<span class="required-tag">*</span></label>
+                <p>事前配布された半角英数字のスタッフIDを入力してください。</p>
+                <input type="text" id="staffId" placeholder="例: JBR-001" style="text-transform: uppercase;" required>
             </div>
             
             <div style="margin-top: 15px;">
                 <label for="userName">氏名<span class="required-tag">*</span></label>
                 <p>姓と名の間に全角スペースを入れてください。</p>
-                <input type="text" id="userName" placeholder="回答を入力" required>
+                <input type="text" id="userName" placeholder="名前を入力" required>
             </div>
         </div>
 
@@ -118,9 +126,10 @@
             </div>
         </div>
 
-        <button type="button" class="btn-action" onclick="startQuiz()">テストを開始する</button>
+        <button type="button" class="btn-action" id="startBtn" onclick="checkAuthAndStart()">確認してテストを開始する</button>
     </div>
 
+    <!-- 📝 画面2：クイズ本編 -->
     <div id="quizScreen" style="display: none;">
         <form id="quizForm">
             <div id="quizResultHeader"></div>
@@ -130,6 +139,7 @@
         </form>
     </div>
 
+    <!-- 📊 画面3：管理者ダッシュボード -->
     <div id="adminDashboard" class="admin-dashboard">
         <h2>📊 JBR理解度テスト 管理者ダッシュボード（10問マナー編）</h2>
         <div class="tab-menu">
@@ -158,13 +168,14 @@
                         <thead>
                             <tr id="tableHeaderRow">
                                 <th>日時</th>
+                                <th>スタッフID</th>
                                 <th>会社名</th>
                                 <th>氏名</th>
                                 <th>得点</th>
                             </tr>
                         </thead>
                         <tbody id="logTableBody">
-                            <tr><td colspan="4" class="text-center">ログを読み込んでいます...</td></tr>
+                            <tr><td colspan="5" class="text-center">ログを読み込んでいます...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -178,13 +189,13 @@
     let allMasterQuestions = []; 
     let currentQuizQuestions = []; 
     
-    // 💡 10問版の設定
-    const ADMIN_PASSWORD = "jbr2453"; 
-    const REPO_PATH = "jbr-yukinomura/company-test-etiquettes"; 
+     // :bulb: 10問版の設定
+    const ADMIN_PASSWORD = "jbr2453";
+    const REPO_PATH = "jbr-yukinomura/company-test-etiquettes";
 
-    // 🔒 トークン
-    const TOKEN_PART1 = "ghp_seAvsPGZIxQxaLz6Hc"; 
-    const TOKEN_PART2 = "Qgew3o1I3BH93kB9kk";    
+    // :lock: トークン
+    const TOKEN_PART1 = "ghp_seAvsPGZIxQxaLz6Hc";
+    const TOKEN_PART2 = "Qgew3o1I3BH93kB9kk";
 
     fetch('./questions.json?t=' + new Date().getTime())
         .then(response => response.json())
@@ -227,14 +238,61 @@
         currentQuizQuestions = shuffleArray(selectedList);
     }
 
-    function startQuiz() {
+    // 🔒 受験制限・重複チェック
+    function checkAuthAndStart() {
         const company = document.getElementById('companyName').value.trim();
+        const staffId = document.getElementById('staffId').value.trim().toUpperCase();
         const name = document.getElementById('userName').value.trim();
         const agree = document.getElementById('privacyAgree').value;
-        if (!company || !name || !agree) {
+
+        if (!company || !staffId || !name || !agree) {
             alert('必須項目(*)をすべて入力し、個人情報の取り扱いに「同意する」を選択してください。');
             return;
         }
+
+        const startBtn = document.getElementById('startBtn');
+        startBtn.innerText = "受験履歴を確認中...";
+        startBtn.disabled = true;
+
+        const secureToken = TOKEN_PART1.trim() + TOKEN_PART2.trim();
+        
+        fetch(`https://api.github.com/repos/${REPO_PATH}/issues?state=all&per_page=100`, {
+            headers: { 'Authorization': `Bearer ${secureToken}` }
+        })
+        .then(res => res.json())
+        .then(issues => {
+            const logs = issues
+                .filter(i => i.title.startsWith('LOG:'))
+                .map(i => { try { return JSON.parse(i.body); } catch(e) { return null; } })
+                .filter(l => l !== null && l.staffId === staffId);
+
+            // ① 合格（10/10）がすでに存在するかチェック
+            const hasPassed = logs.some(l => l.score === "10/10");
+            if (hasPassed) {
+                alert(`【受験エラー】\nスタッフID: ${staffId} の方は、すでに10点満点で「合格」しています。再受験の必要はありません。`);
+                startBtn.innerText = "確認してテストを開始する";
+                startBtn.disabled = false;
+                return;
+            }
+
+            // ② 受験回数の制限（最大3回まで）
+            const maxAttempts = 3;
+            if (logs.length >= maxAttempts) {
+                alert(`【受験エラー】\nスタッフID: ${staffId} の方は、すでに${logs.length}回受験しているため、これ以上受験できません。\n(上限は最大${maxAttempts}回です。担当者へお問い合わせください)`);
+                startBtn.innerText = "確認してテストを開始する";
+                startBtn.disabled = false;
+                return;
+            }
+
+            startQuiz();
+        })
+        .catch(err => {
+            console.error("受験確認エラー:", err);
+            startQuiz();
+        });
+    }
+
+    function startQuiz() {
         generateQuizSet();
         document.getElementById('startScreen').style.display = 'none';
         document.getElementById('quizScreen').style.display = 'block';
@@ -300,6 +358,7 @@
 
         const logPayload = {
             timestamp: new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }),
+            staffId: document.getElementById('staffId').value.trim().toUpperCase(), 
             company: document.getElementById('companyName').value.trim(),
             name: document.getElementById('userName').value.trim(),
             score: `${score}/${currentQuizQuestions.length}`,
@@ -315,7 +374,7 @@
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                title: `LOG: ${logPayload.company} - ${logPayload.name}`,
+                title: `LOG: ${logPayload.staffId} - ${logPayload.name}`, 
                 body: JSON.stringify(logPayload)
             })
         }).catch(err => console.error('ログ送信エラー:', err));
@@ -365,7 +424,6 @@
     let weakQuestionsChartInstance = null;
 
     function renderDashboard(logs) {
-        // 1. 4つのカテゴリを固定抽出
         const categories = [];
         allMasterQuestions.forEach(q => {
             const cat = q.category || '未分類';
@@ -373,30 +431,26 @@
         });
         categories.sort();
 
-        // 2. ヘッダー（タイトル行）の初期化
         const headerRow = document.getElementById('tableHeaderRow');
-        headerRow.innerHTML = '<th>日時</th><th>会社名</th><th>氏名</th><th>得点</th>';
+        headerRow.innerHTML = '<th>日時</th><th>スタッフID</th><th>会社名</th><th>氏名</th><th>得点</th>'; 
         
-        // 左側：4カテゴリのタイトルを追加
         categories.forEach(cat => {
             const th = document.createElement('th');
             th.innerText = cat;
             headerRow.appendChild(th);
         });
         
-        // 右側：【完全修正】タイトル行をシンプルに「Q1」〜「Q10」に固定！
         for (let m = 1; m <= 10; m++) {
             const thQ = document.createElement('th');
-            thQ.innerText = `Q${m}`; // 👈 タイトル行を「Q1」「Q2」にする
+            thQ.innerText = `Q${m}`; 
             thQ.className = 'th-q';
             headerRow.appendChild(thQ);
         }
 
-        // 3. データ行（回答行）の生成
         const tbody = document.getElementById('logTableBody');
         tbody.innerHTML = '';
         if(logs.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${4 + categories.length + 10}">回答ログはありません。</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${5 + categories.length + 10}">回答ログはありません。</td></tr>`;
             return;
         }
 
@@ -414,8 +468,8 @@
             pairs.forEach(pair => {
                 const parts = pair.split(':');
                 if(parts.length !== 2) return;
-                const qIdStr = parts[0].trim();  // 例: "Q8"
-                const status = parts[1].trim();  // 例: "〇"
+                const qIdStr = parts[0].trim();
+                const status = parts[1].trim(); 
                 
                 if (status === '-') return;
                 const isCorrect = (status === '〇');
@@ -429,7 +483,6 @@
                         if (isCorrect) rowCatCounter[displayCategory].correct++;
                     }
 
-                    // 【完全修正】回答行の中身を「Q8:〇」という形式で記憶させる
                     qCellList.push({ fullText: `${qIdStr}:${status}`, isCorrect: isCorrect });
 
                     if (!categoryStats[displayCategory]) categoryStats[displayCategory] = { correct: 0, total: 0 };
@@ -442,23 +495,19 @@
                 }
             });
 
-            // 行の作成
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${log.timestamp}</td><td>${log.company}</td><td>${log.name}</td><td>${log.score}</td>`;
+            tr.innerHTML = `<td>${log.timestamp}</td><td><strong>${log.staffId || '-'}</strong></td><td>${log.company}</td><td>${log.name}</td><td>${log.score}</td>`;
             
-            
-            // ① 左側：4カテゴリの得点セルを追加
             categories.forEach(cat => {
                 const td = document.createElement('td');
                 const stat = rowCatCounter[cat];
                 if (stat && stat.total > 0) {
                     td.innerText = `${stat.correct} / ${stat.total}`;
                     
-                    // 全問正解で緑、不正解が含まれる場合赤
                     if (stat.correct === stat.total) {
-                        td.className = 'score-perfect'; // 正解数＝出題数なら「緑（〇の色）」
+                        td.className = 'score-perfect';
                     } else {
-                        td.className = 'score-warn';    // 1問でも間違えたら（正解数＜出題数）すべて「赤（×の色）」
+                        td.className = 'score-warn';
                     }
                 } else {
                     td.innerText = '0 / 0';
@@ -467,11 +516,9 @@
                 tr.appendChild(td);
             });
 
-            // ② 右側：【完全修正】回答行のセルに「Q8:〇」をそのまま1行で表示！
             for (let k = 0; k < 10; k++) {
                 const tdQ = document.createElement('td');
                 if (qCellList[k]) {
-                    // 👈 余計なタグを無くし、中央に「Q8:〇」を表示
                     tdQ.innerHTML = `<span class="q-status ${qCellList[k].isCorrect ? 'status-ok' : 'status-ng'}">${qCellList[k].fullText}</span>`;
                     tdQ.className = qCellList[k].isCorrect ? 'cell-ok' : 'cell-ng';
                 } else {
@@ -483,10 +530,8 @@
             tbody.appendChild(tr);
         });
 
-        // 4. グラフの再描画
         if (categoryChartInstance) categoryChartInstance.destroy();
         if (weakQuestionsChartInstance) weakQuestionsChartInstance.destroy();
-        
         const catLabels = Object.keys(categoryStats);
         const catData = catLabels.map(l => Math.round((categoryStats[l].correct / categoryStats[l].total) * 100));
         categoryChartInstance = new Chart(document.getElementById('categoryChart'), {
@@ -494,7 +539,6 @@
             data: { labels: catLabels, datasets: [{ label: '正答率 (%)', data: catData, backgroundColor: '#3498db' }] },
             options: { scales: { y: { min: 0, max: 100 } } }
         });
-        
         const sortedQuestions = Object.values(questionWrongMap).sort((a,b) => b.count - a.count).slice(0, 5);
         weakQuestionsChartInstance = new Chart(document.getElementById('weakQuestionsChart'), {
             type: 'bar',
